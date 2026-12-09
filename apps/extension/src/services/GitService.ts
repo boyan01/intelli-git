@@ -1421,9 +1421,7 @@ export class GitService implements vscode.Disposable {
                 if (file.status === 'C' || file.status === 'U' || file.status === '?') {
                     continue;
                 }
-                const stats = file.staged
-                    ? stagedStatsByPath.get(file.path)
-                    : unstagedStatsByPath.get(file.path);
+                const stats = file.staged ? stagedStatsByPath.get(file.path) : unstagedStatsByPath.get(file.path);
                 if (stats) {
                     file.lineStats = stats;
                 }

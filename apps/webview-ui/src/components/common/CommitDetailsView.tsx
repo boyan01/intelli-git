@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import type { CommitDetails, CommitFile, DiffLineStats as DiffLineStatsData, RefInfo, FileStatus } from '@shared/messages';
+import type {
+    CommitDetails,
+    CommitFile,
+    DiffLineStats as DiffLineStatsData,
+    RefInfo,
+    FileStatus,
+} from '@shared/messages';
 import { rpc } from '../../lib/rpc_client';
 import { SplitPane } from './SplitPane';
 import { ViewModeToggle } from './ViewModeToggle';
