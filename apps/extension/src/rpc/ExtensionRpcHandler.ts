@@ -654,6 +654,7 @@ export class ExtensionRpcHandler {
             getPushCommits: this.gitReadRpcHandler.getPushCommits,
             getCommitFiles: this.gitReadRpcHandler.getCommitFiles,
             getMultiCommitFiles: this.gitReadRpcHandler.getMultiCommitFiles,
+            getMultiCommitStats: this.gitReadRpcHandler.getMultiCommitStats,
             push: this.push,
             publishReviewBranch: this.publishReviewBranch,
             confirmForcePush: this.confirmForcePush,

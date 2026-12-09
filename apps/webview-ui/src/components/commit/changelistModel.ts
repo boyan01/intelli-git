@@ -1,6 +1,7 @@
 import type {
     ChangelistGroup,
     ChangelistState,
+    DiffLineStats,
     FileStatus,
     GitHunk,
     RepositoryCommitViewState,
@@ -49,10 +50,49 @@ function toDisplayFile(file: LogicalFile, hunks?: GitHunk[]): FileStatus {
         status: file.status,
         staged: false,
         hunks,
+        lineStats: file.lineStats,
         resolvedCandidate: file.resolvedCandidate,
         error: file.error,
         reviewed: file.reviewed,
     };
+}
+
+function getFileLineStats(file: FileStatus, mode: ChangelistState['mode']): DiffLineStats {
+    if (mode === 'staged' && file.lineStats) {
+        return file.lineStats;
+    }
+
+    if (file.hunks && file.hunks.length > 0) {
+        let additions = 0;
+        let deletions = 0;
+        for (const hunk of file.hunks) {
+            additions += hunk.newLineCount;
+            deletions += hunk.oldLineCount;
+        }
+        return { additions, deletions };
+    }
+
+    if (file.lineStats) {
+        return file.lineStats;
+    }
+
+    return { additions: 0, deletions: 0 };
+}
+
+export function getGroupLineStats(group: WorkspaceChangelistGroup): DiffLineStats {
+    let additions = 0;
+    let deletions = 0;
+
+    group.repositories.forEach((repoGroup) => {
+        const mode = repoGroup.changelistState.mode;
+        repoGroup.group.items.forEach((file) => {
+            const stats = getFileLineStats(file, mode);
+            additions += stats.additions;
+            deletions += stats.deletions;
+        });
+    });
+
+    return { additions, deletions };
 }
 
 /**
@@ -144,10 +184,12 @@ export function getSelectedFiles(
 export function getFileStats(
     changelists: ChangelistGroup[],
     selectedFiles: Set<string>
-): { added: number; modified: number; deleted: number } {
+): { added: number; modified: number; deleted: number; additions: number; deletions: number } {
     let added = 0;
     let modified = 0;
     let deleted = 0;
+    let additions = 0;
+    let deletions = 0;
 
     changelists.forEach((group) => {
         group.items.forEach((file) => {
@@ -163,10 +205,14 @@ export function getFileStats(
             } else {
                 modified++;
             }
+
+            const lineStats = getFileLineStats(file, 'changes');
+            additions += lineStats.additions;
+            deletions += lineStats.deletions;
         });
     });
 
-    return { added, modified, deleted };
+    return { added, modified, deleted, additions, deletions };
 }
 
 export function hasTrackedChanges(files: FileStatus[]): boolean {
@@ -281,13 +327,23 @@ export function getWorkspaceSelectedFiles(
 export function getWorkspaceFileStats(
     groups: WorkspaceChangelistGroup[],
     selectedFiles: Map<string, RepositoryFileSelection>
-): { added: number; modified: number; deleted: number } {
+): { added: number; modified: number; deleted: number; additions: number; deletions: number } {
     let added = 0;
     let modified = 0;
     let deleted = 0;
+    let additions = 0;
+    let deletions = 0;
 
     groups.forEach((group) => {
         group.repositories.forEach((repoGroup) => {
+            const isSelectedGroup =
+                repoGroup.changelistState.mode === 'staged'
+                    ? repoGroup.group.id === 'staged-changes'
+                    : repoGroup.group.isActive;
+            if (!isSelectedGroup) {
+                return;
+            }
+
             repoGroup.group.items.forEach((file) => {
                 if (!selectedFiles.has(getSelectionKey(repoGroup.repository.repoPath, file.path))) {
                     return;
@@ -301,11 +357,15 @@ export function getWorkspaceFileStats(
                 } else {
                     modified++;
                 }
+
+                const lineStats = getFileLineStats(file, repoGroup.changelistState.mode);
+                additions += lineStats.additions;
+                deletions += lineStats.deletions;
             });
         });
     });
 
-    return { added, modified, deleted };
+    return { added, modified, deleted, additions, deletions };
 }
 
 export function hasWorkspaceTrackedChanges(repositories: RepositoryCommitViewState[]): boolean {

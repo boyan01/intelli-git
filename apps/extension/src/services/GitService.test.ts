@@ -2328,6 +2328,56 @@ describe('GitService branch remote workflows', () => {
         expect(preview.commits).toHaveLength(1);
         expect(preview.commits[0].subject).toBe('Feature commit');
         expect(preview.commits[0].files.map((file) => file.path)).toEqual(['feature.txt']);
+        expect(preview.commits[0].stats).toEqual({ additions: 1, deletions: 0 });
+    });
+
+    it('reports staged line stats, staged binary omission, and aggregated multi-commit stats', async () => {
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'intelli-git-line-stats-'));
+        try {
+            const git = simpleGit(tempDir);
+            await git.init();
+            await git.addConfig('user.name', 'Test User');
+            await git.addConfig('user.email', 'test@example.com');
+            await git.addConfig('commit.gpgsign', 'false');
+
+            fs.writeFileSync(path.join(tempDir, 'a.txt'), 'one\ntwo\nthree\n');
+            await git.add('a.txt');
+            await git.commit('Initial commit');
+
+            fs.writeFileSync(path.join(tempDir, 'a.txt'), 'one\ntwo-updated\nthree\nfour\n');
+            await git.add('a.txt');
+            await git.commit('Second commit');
+            const secondHash = (await git.revparse(['HEAD'])).trim();
+
+            fs.writeFileSync(path.join(tempDir, 'b.txt'), 'alpha\nbeta\n');
+            await git.add('b.txt');
+            await git.commit('Third commit');
+            const thirdHash = (await git.revparse(['HEAD'])).trim();
+
+            // Partial staging: stage 1 deletion + 2 additions, then add extra unstaged lines.
+            fs.writeFileSync(path.join(tempDir, 'a.txt'), 'one\ntwo-staged\nthree\nfour\nfive\n');
+            await git.add('a.txt');
+            fs.writeFileSync(path.join(tempDir, 'a.txt'), 'one\ntwo-staged\nthree\nfour\nfive\nsix\nseven\n');
+
+            // Staged binary file should not produce text line stats.
+            fs.writeFileSync(path.join(tempDir, 'binary.bin'), Buffer.from([0x00, 0x01, 0x02]));
+            await git.add('binary.bin');
+
+            const service = new GitService(tempDir, tempDir, git);
+            const status = await service.getStatus();
+            const stagedEntry = status.find((entry) => entry.path === 'a.txt' && entry.staged);
+            const unstagedEntry = status.find((entry) => entry.path === 'a.txt' && !entry.staged);
+            const stagedBin = status.find((entry) => entry.path === 'binary.bin' && entry.staged);
+
+            expect(stagedEntry?.lineStats).toEqual({ additions: 2, deletions: 1 });
+            expect(unstagedEntry?.lineStats).toEqual({ additions: 2, deletions: 0 });
+            expect(stagedBin?.lineStats).toBeUndefined();
+
+            const multiStats = await service.log.getMultiCommitStats([secondHash, thirdHash]);
+            expect(multiStats).toEqual({ additions: 4, deletions: 1 });
+        } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        }
     });
 });
 

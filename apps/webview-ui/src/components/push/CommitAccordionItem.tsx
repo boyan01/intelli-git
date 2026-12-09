@@ -5,6 +5,7 @@ import type { CommitDetails, FileStatus } from '@shared/messages';
 import { BaseFileTree } from '../file-tree/BaseFileTree';
 import type { BaseFileTreeRef } from '../file-tree/BaseFileTree';
 import { ViewModeToggle } from '../common/ViewModeToggle';
+import { DiffLineStats } from '../common/DiffLineStats';
 import { formatRelativeDate } from '../../utils/dateUtils';
 import styles from './CommitAccordionItem.module.css';
 
@@ -192,9 +193,16 @@ export const CommitAccordionItem: React.FC<CommitAccordionItemProps> = ({
                     <div className={styles.commitFiles}>
                         {/* File Tree Header */}
                         <div className={styles.filesHeader}>
-                            <span className={styles.filesCount}>
-                                {t('{{count}} files', { count: commit.files.length })}
-                            </span>
+                            <div className={styles.filesSummary}>
+                                <span className={styles.filesCount}>
+                                    {t('{{count}} files', { count: commit.files.length })}
+                                </span>
+                                <DiffLineStats
+                                    additions={commit.stats.additions}
+                                    deletions={commit.stats.deletions}
+                                    className={styles.filesLineStats}
+                                />
+                            </div>
                             <div className={styles.filesActions}>
                                 <ViewModeToggle viewMode={fileViewMode} onChange={onFileViewModeChange} />
                                 <button

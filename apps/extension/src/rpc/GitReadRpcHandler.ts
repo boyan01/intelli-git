@@ -3,6 +3,7 @@ import type {
     BranchListData,
     CommitDetails,
     CommitFile,
+    DiffLineStats,
     GitLogRevealRequest,
     LogCommit,
     LogOptions,
@@ -59,6 +60,15 @@ export class GitReadRpcHandler {
 
     getMultiCommitFiles = async (hashes: string[]): Promise<CommitFile[]> => {
         return (await this.repositoryManager.getActiveService()?.log.getMultiCommitFiles(hashes)) ?? [];
+    };
+
+    getMultiCommitStats = async (hashes: string[]): Promise<DiffLineStats> => {
+        return (
+            (await this.repositoryManager.getActiveService()?.log.getMultiCommitStats(hashes)) ?? {
+                additions: 0,
+                deletions: 0,
+            }
+        );
     };
 
     getBranchInfo = async (): Promise<BranchInfo> => {

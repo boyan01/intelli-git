@@ -4,7 +4,9 @@ import {
     buildChangelists,
     buildSplitInfoByPath,
     buildWorkspaceChangelists,
+    getGroupLineStats,
     getSelectedFiles,
+    getWorkspaceFileStats,
     getWorkspaceSelectedFiles,
     hasTrackedChanges,
 } from './changelistModel';
@@ -221,5 +223,85 @@ describe('changelistModel', () => {
             { repoPath: '/workspace/mixin-route', path: 'route.go', status: 'M', staged: true },
             { repoPath: '/workspace/flutter-app', path: 'lib/main.dart', status: 'M', staged: true },
         ]);
+    });
+
+    it('computes staged and changelist line stats without double-counting split or partially staged files', () => {
+        const repo = {
+            name: 'demo',
+            repoPath: '/workspace/demo',
+            path: '/workspace/demo',
+            workspaceRoot: '/workspace/demo',
+            gitRoot: '/workspace/demo',
+            isSubmodule: false,
+        };
+
+        const stagedState = changelistState('staged');
+        const stagedGroups = buildWorkspaceChangelists(
+            [
+                {
+                    repository: repo,
+                    workspaceRoot: '/workspace/demo',
+                    changelistState: stagedState,
+                    files: [
+                        file('src/app.ts', {
+                            staged: true,
+                            lineStats: { additions: 3, deletions: 1 },
+                            hunks: [{ ...hunk('src/app.ts:head:1'), oldLineCount: 4, newLineCount: 10 }],
+                        }),
+                        file('src/app.ts', { staged: false, lineStats: { additions: 7, deletions: 3 } }),
+                    ],
+                },
+            ],
+            t
+        );
+        const stagedSelected = getWorkspaceSelectedFiles(stagedGroups, stagedState);
+        expect(getWorkspaceFileStats(stagedGroups, stagedSelected)).toEqual({
+            added: 0,
+            modified: 1,
+            deleted: 0,
+            additions: 3,
+            deletions: 1,
+        });
+        expect(getGroupLineStats(stagedGroups.find((group) => group.id === 'staged-changes')!)).toEqual({
+            additions: 3,
+            deletions: 1,
+        });
+        expect(getGroupLineStats(stagedGroups.find((group) => group.id === 'changes')!)).toEqual({
+            additions: 7,
+            deletions: 3,
+        });
+
+        const changesState = changelistState('changes');
+        changesState.assignments = {
+            'src/split.ts': {
+                hunkListIds: {
+                    'src/split.ts:head:review': 'review',
+                },
+            },
+        };
+        const activeHunk = { ...hunk('src/split.ts:head:active'), oldLineCount: 2, newLineCount: 5 };
+        const reviewHunk = { ...hunk('src/split.ts:head:review'), oldLineCount: 3, newLineCount: 7 };
+        const changesGroups = buildWorkspaceChangelists(
+            [
+                {
+                    repository: repo,
+                    workspaceRoot: '/workspace/demo',
+                    changelistState: changesState,
+                    files: [
+                        file('src/split.ts', { hunks: [activeHunk, reviewHunk] }),
+                        file('src/new.ts', { status: '?', lineStats: { additions: 12, deletions: 0 } }),
+                    ],
+                },
+            ],
+            t
+        );
+        const changesSelected = getWorkspaceSelectedFiles(changesGroups, changesState);
+        expect(getWorkspaceFileStats(changesGroups, changesSelected)).toEqual({
+            added: 1,
+            modified: 1,
+            deleted: 0,
+            additions: 17,
+            deletions: 2,
+        });
     });
 });

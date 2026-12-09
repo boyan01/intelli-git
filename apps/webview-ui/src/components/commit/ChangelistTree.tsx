@@ -2,6 +2,7 @@ import React, { useMemo, useCallback, useRef } from 'react';
 import type {
     ChangelistGroup,
     ChangelistState,
+    DiffLineStats as DiffLineStatsData,
     FileStatus,
     LastCommitInfo,
     RepositoryFileReference,
@@ -19,6 +20,7 @@ import type { TFunction } from 'i18next';
 import { BasicTreeView } from '../common/BasicTreeView';
 import type { TreeNode, BasicTreeViewRef, TreeNodeRenderState } from '../common/BasicTreeView';
 import { FileIcon, FolderIcon } from '../common/FileIcon';
+import { DiffLineStats } from '../common/DiffLineStats';
 import { useCompactFileTreeLayout } from '@/lib/fileIconTheme';
 import { emitRefresh, rpc } from '@/lib/rpc_client';
 import { logger } from '@/utils/logger';
@@ -27,6 +29,7 @@ import { compactSingleChildFolders } from '../file-tree/treeUtils';
 import {
     buildSplitInfoByPath,
     CONFLICTING_CHANGES_ID,
+    getGroupLineStats,
     getSelectionKey,
     type SplitFileInfo,
     type WorkspaceChangelistGroup,
@@ -70,6 +73,7 @@ interface FileNodeData {
     reviewed?: boolean;
     resolvedCandidate?: boolean;
     fileCount: number;
+    lineStats?: DiffLineStatsData;
     isAmendCommit?: boolean;
     isAmendFile?: boolean;
     changelistId?: string;
@@ -428,6 +432,7 @@ export const ChangelistTree = React.forwardRef<ChangelistTreeRef, ChangelistTree
                     ];
                 });
 
+                const isConflictGroup = group.id === CONFLICTING_CHANGES_ID;
                 result.push({
                     id: `__root__${group.id}`,
                     label: group.name,
@@ -438,11 +443,12 @@ export const ChangelistTree = React.forwardRef<ChangelistTreeRef, ChangelistTree
                         isFile: false,
                         isRoot: true,
                         isStagedGroup: group.id === 'staged-changes',
-                        isConflictGroup: group.id === CONFLICTING_CHANGES_ID,
+                        isConflictGroup,
                         fileCount: group.repositories.reduce((sum, repoGroup) => sum + repoGroup.group.items.length, 0),
+                        lineStats: isConflictGroup ? undefined : getGroupLineStats(group),
                         changelistId,
                         isActiveChangelist: group.isActive,
-                        isChangelistGroup: group.id !== 'staged-changes' && group.id !== CONFLICTING_CHANGES_ID,
+                        isChangelistGroup: group.id !== 'staged-changes' && !isConflictGroup,
                     },
                     children,
                 });
@@ -582,6 +588,14 @@ export const ChangelistTree = React.forwardRef<ChangelistTreeRef, ChangelistTree
                                 {node.label}
                             </span>
                             <span className={styles.fileCount}>{node.data.fileCount}</span>
+                            {node.data.lineStats && (
+                                <span className={styles.rootLineStats} data-tree-hover-reveal="true">
+                                    <DiffLineStats
+                                        additions={node.data.lineStats.additions}
+                                        deletions={node.data.lineStats.deletions}
+                                    />
+                                </span>
+                            )}
                             {node.data.isConflictGroup && (
                                 <span
                                     className={`codicon codicon-warning ${styles.icon}`}

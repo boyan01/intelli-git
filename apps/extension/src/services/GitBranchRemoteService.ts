@@ -18,7 +18,19 @@ import { logger } from '../utils/logger';
 
 const GIT_LOG_RECORD_SEPARATOR = '\x1e';
 const GIT_LOG_FIELD_SEPARATOR = '\x1f';
-const PUSH_COMMIT_LOG_FORMAT = '%x1e%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%ae%x1f%P%x1f%b';
+const PUSH_COMMIT_LOG_FORMAT = '%x1e%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%ae%x1f%P%x1f%b%x1f';
+
+function parseShortstat(shortstat: string): { additions: number; deletions: number } {
+    if (!shortstat) {
+        return { additions: 0, deletions: 0 };
+    }
+    const addMatch = shortstat.match(/(\d+) insertion/);
+    const delMatch = shortstat.match(/(\d+) deletion/);
+    return {
+        additions: addMatch ? parseInt(addMatch[1], 10) : 0,
+        deletions: delMatch ? parseInt(delMatch[1], 10) : 0,
+    };
+}
 const UNKNOWN_REMOTE_LINK_CAPABILITIES: RemoteLinkCapabilities = {
     commit: false,
     branch: false,
@@ -854,7 +866,7 @@ export class GitBranchRemoteService {
                     args.push(`--skip=${options.skip}`);
                 }
 
-                args.push(`--format=${PUSH_COMMIT_LOG_FORMAT}`);
+                args.push('--shortstat', `--format=${PUSH_COMMIT_LOG_FORMAT}`);
                 args.push(`${remote}/${remoteBranch}..${localBranch}`);
 
                 const result = await this.options.git.raw(args);
@@ -897,6 +909,7 @@ export class GitBranchRemoteService {
                 '--not',
                 '--remotes',
                 `--max-count=${maxCount}`,
+                '--shortstat',
                 `--format=${PUSH_COMMIT_LOG_FORMAT}`,
             ];
 
@@ -922,8 +935,10 @@ export class GitBranchRemoteService {
             .map((record) => record.trimEnd())
             .filter((record) => record.trim())
             .map((record) => {
-                const [hash, shortHash, subject, authorName, date, authorEmail, parentsStr, ...bodyParts] =
+                const [hash, shortHash, subject, authorName, date, authorEmail, parentsStr, ...rest] =
                     record.split(GIT_LOG_FIELD_SEPARATOR);
+                const shortstat = rest.length > 1 ? rest[rest.length - 1] : '';
+                const body = (rest.length > 1 ? rest.slice(0, -1) : rest).join(GIT_LOG_FIELD_SEPARATOR).trim();
                 const parentHashes = parentsStr ? parentsStr.trim().split(' ').filter(Boolean) : [];
 
                 return {
@@ -933,9 +948,9 @@ export class GitBranchRemoteService {
                     authorName,
                     date,
                     authorEmail,
-                    body: bodyParts.join(GIT_LOG_FIELD_SEPARATOR).trim(),
+                    body,
                     files: [],
-                    stats: { additions: 0, deletions: 0 },
+                    stats: parseShortstat(shortstat),
                     parentHashes,
                     containingBranches: [],
                     refs: [],

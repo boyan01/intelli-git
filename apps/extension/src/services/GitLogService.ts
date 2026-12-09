@@ -1,5 +1,13 @@
 import type { SimpleGit } from 'simple-git';
-import type { CommitDetails, CommitFile, GitStatusCode, LogCommit, LogOptions, RefInfo } from '@shared/messages';
+import type {
+    CommitDetails,
+    CommitFile,
+    DiffLineStats,
+    GitStatusCode,
+    LogCommit,
+    LogOptions,
+    RefInfo,
+} from '@shared/messages';
 import { logger } from '../utils/logger';
 
 interface GitLogServiceOptions {
@@ -61,6 +69,34 @@ export class GitLogService {
         }
         return Array.from(fileMap.values());
     };
+
+    public getMultiCommitStats = async (hashes: string[]): Promise<DiffLineStats> => {
+        if (hashes.length === 0) {
+            return { additions: 0, deletions: 0 };
+        }
+        try {
+            const output = await this.git.show(['--no-walk', '--format=', '--shortstat', ...hashes]);
+            return this.parseShortstatOutput(output);
+        } catch (e) {
+            console.error('Error getting multi-commit stats:', e);
+            return { additions: 0, deletions: 0 };
+        }
+    };
+
+    private parseShortstatOutput(output: string): DiffLineStats {
+        let additions = 0;
+        let deletions = 0;
+        if (!output) {
+            return { additions, deletions };
+        }
+        for (const line of output.split('\n')) {
+            const addMatch = line.match(/(\d+) insertion/);
+            const delMatch = line.match(/(\d+) deletion/);
+            if (addMatch) additions += parseInt(addMatch[1], 10);
+            if (delMatch) deletions += parseInt(delMatch[1], 10);
+        }
+        return { additions, deletions };
+    }
 
     public getLog = async (options: LogOptions): Promise<LogCommit[]> => {
         try {
@@ -266,14 +302,7 @@ export class GitLogService {
             }
 
             const shortstat = await this.git.show([hash, '--format=', '--shortstat']);
-            let additions = 0;
-            let deletions = 0;
-            if (shortstat) {
-                const addMatch = shortstat.match(/(\d+) insertion/);
-                const delMatch = shortstat.match(/(\d+) deletion/);
-                if (addMatch) additions = parseInt(addMatch[1], 10);
-                if (delMatch) deletions = parseInt(delMatch[1], 10);
-            }
+            const stats = this.parseShortstatOutput(shortstat);
 
             const messageLines = (fullMessage?.trim() || '').split('\n');
             const subject = messageLines[0] || '';
@@ -285,7 +314,7 @@ export class GitLogService {
                 subject,
                 body: body || '',
                 files,
-                stats: { additions, deletions },
+                stats,
                 parentHashes: parentsStr ? parentsStr.trim().split(' ') : [],
                 authorName: authorName?.trim() || '',
                 authorEmail: authorEmail?.trim() || '',

@@ -645,5 +645,6 @@
   "Copy Hash": "复制哈希",
   "Git blame is not available for this file.": "此文件无法使用 Git blame。",
   "The selected line has no committed revision.": "所选行没有已提交的修订版本。",
-  "The selected revision has no earlier version of this file.": "所选修订版本中此文件没有更早的版本。"
+  "The selected revision has no earlier version of this file.": "所选修订版本中此文件没有更早的版本。",
+  "{{additions}} additions, {{deletions}} deletions": "新增 {{additions}} 行，删除 {{deletions}} 行"
 }

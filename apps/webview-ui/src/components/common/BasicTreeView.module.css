@@ -186,6 +186,10 @@
     transform: translateX(0) scale(1);
 }
 
+.node:hover [data-tree-hover-reveal='true'] {
+    opacity: 1;
+}
+
 /* Highlight match */
 .highlight {
     background-color: var(--vscode-editor-findMatchHighlightBackground);

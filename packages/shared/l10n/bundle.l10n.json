@@ -643,5 +643,6 @@
   "Copy Hash": "Copy Hash",
   "Git blame is not available for this file.": "Git blame is not available for this file.",
   "The selected line has no committed revision.": "The selected line has no committed revision.",
-  "The selected revision has no earlier version of this file.": "The selected revision has no earlier version of this file."
+  "The selected revision has no earlier version of this file.": "The selected revision has no earlier version of this file.",
+  "{{additions}} additions, {{deletions}} deletions": "{{additions}} additions, {{deletions}} deletions"
 }

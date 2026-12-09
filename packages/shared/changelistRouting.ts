@@ -1,4 +1,4 @@
-import type { ChangelistAssignment, FileStatus, GitHunk } from './messages';
+import type { ChangelistAssignment, DiffLineStats, FileStatus, GitHunk } from './messages';
 
 /**
  * Changelist routing rules shared by the commit view (what is shown where) and the
@@ -12,6 +12,7 @@ export interface LogicalFile {
     entries: FileStatus[];
     /** HEAD-relative change blocks, de-duplicated across the staged and unstaged entries. */
     hunks: GitHunk[];
+    lineStats?: DiffLineStats;
     staged: boolean;
     resolvedCandidate?: boolean;
     error?: boolean;
@@ -60,6 +61,7 @@ export function buildLogicalFiles(files: FileStatus[]): LogicalFile[] {
         hunks: Array.from(
             new Map(entries.flatMap((entry) => (entry.hunks || []).map((hunk) => [hunk.id, hunk]))).values()
         ),
+        lineStats: entries.find((entry) => entry.lineStats)?.lineStats,
         staged: entries.some((entry) => entry.staged),
         resolvedCandidate: entries.some((entry) => entry.resolvedCandidate) || undefined,
         error: entries.some((entry) => entry.error) || undefined,

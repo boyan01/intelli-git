@@ -5,6 +5,7 @@ import type {
     ConflictFileContent,
     ConflictResolutionSnapshot,
     ConflictSideContent,
+    DiffLineStats,
     FileStatus,
     CommitFile,
     GitStatusCode,
@@ -327,6 +328,7 @@ export class GitService implements vscode.Disposable {
         return files.map((file) => ({
             ...file,
             hunks: file.hunks?.map((hunk) => ({ ...hunk })),
+            lineStats: file.lineStats ? { ...file.lineStats } : undefined,
         }));
     }
 
@@ -347,6 +349,7 @@ export class GitService implements vscode.Disposable {
                 status: file.status,
                 staged: file.staged,
                 resolvedCandidate: file.resolvedCandidate,
+                lineStats: file.lineStats,
                 hunks: file.hunks?.map((hunk) => hunk.id),
             })),
         });
@@ -1188,6 +1191,44 @@ export class GitService implements vscode.Disposable {
         };
     }
 
+    private parseNumstatOutput(output: string): Map<string, DiffLineStats> {
+        const statsByPath = new Map<string, DiffLineStats>();
+        if (!output) {
+            return statsByPath;
+        }
+
+        for (const entry of output.split('\0')) {
+            if (!entry) {
+                continue;
+            }
+            const firstTab = entry.indexOf('\t');
+            const secondTab = firstTab === -1 ? -1 : entry.indexOf('\t', firstTab + 1);
+            if (firstTab === -1 || secondTab === -1) {
+                continue;
+            }
+            const rawAdditions = entry.slice(0, firstTab);
+            const rawDeletions = entry.slice(firstTab + 1, secondTab);
+            const repoPath = entry.slice(secondTab + 1);
+            if (rawAdditions === '-' || rawDeletions === '-' || !repoPath) {
+                continue;
+            }
+
+            const additions = Number.parseInt(rawAdditions, 10);
+            const deletions = Number.parseInt(rawDeletions, 10);
+            if (Number.isNaN(additions) || Number.isNaN(deletions)) {
+                continue;
+            }
+
+            const wsPath = this.toWorkspacePath(repoPath);
+            if (!wsPath) {
+                continue;
+            }
+            statsByPath.set(wsPath, { additions, deletions });
+        }
+
+        return statsByPath;
+    }
+
     public getStatus = async (): Promise<FileStatus[]> => this.loadStatus();
 
     public getStatusForView = async (): Promise<FileStatus[]> => {
@@ -1344,6 +1385,49 @@ export class GitService implements vscode.Disposable {
             }
         } catch (e) {
             logger.error('Error parsing git hunks:', e);
+        }
+
+        // 4b. Compute per-entry line stats (index vs HEAD for staged entries; worktree vs index
+        // for unstaged tracked entries) so staged and unstaged groups stay accurate even with
+        // partial staging. Untracked file contents are intentionally not opened during status refresh.
+        const hasStagedFiles = files.some((file) => file.staged && file.status !== 'C' && file.status !== 'U');
+        const hasUnstagedTrackedFiles = files.some(
+            (file) => !file.staged && file.status !== '?' && file.status !== 'C' && file.status !== 'U'
+        );
+        if (hasStagedFiles || hasUnstagedTrackedFiles) {
+            const pathspecArgs = this.getWorkspacePathspecArgs();
+            const [stagedStatsByPath, unstagedStatsByPath] = await Promise.all([
+                hasStagedFiles
+                    ? this.git
+                          .diff(['--cached', '--numstat', '-z', '--no-renames', ...pathspecArgs])
+                          .then((output) => this.parseNumstatOutput(output))
+                          .catch((e) => {
+                              logger.error('Error parsing staged diff numstat:', e);
+                              return new Map<string, DiffLineStats>();
+                          })
+                    : Promise.resolve(new Map<string, DiffLineStats>()),
+                hasUnstagedTrackedFiles
+                    ? this.git
+                          .diff(['--numstat', '-z', '--no-renames', ...pathspecArgs])
+                          .then((output) => this.parseNumstatOutput(output))
+                          .catch((e) => {
+                              logger.error('Error parsing unstaged diff numstat:', e);
+                              return new Map<string, DiffLineStats>();
+                          })
+                    : Promise.resolve(new Map<string, DiffLineStats>()),
+            ]);
+
+            for (const file of files) {
+                if (file.status === 'C' || file.status === 'U' || file.status === '?') {
+                    continue;
+                }
+                const stats = file.staged
+                    ? stagedStatsByPath.get(file.path)
+                    : unstagedStatsByPath.get(file.path);
+                if (stats) {
+                    file.lineStats = stats;
+                }
+            }
         }
         const diffMs = Date.now() - diffStartedAt;
 

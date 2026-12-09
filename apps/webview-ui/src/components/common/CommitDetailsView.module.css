@@ -18,6 +18,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     padding: 0 8px;
     flex-shrink: 0;
     height: 30px;
@@ -28,12 +29,15 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .toolbarActions {
     display: flex;
     align-items: center;
     gap: 4px;
+    flex-shrink: 0;
 }
 
 .iconBtn {
@@ -61,6 +65,13 @@
 .filesCount {
     font-size: var(--ig-font-size-xs);
     color: var(--vscode-descriptionForeground);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.filesLineStats {
+    font-size: var(--ig-font-size-xs);
+    font-weight: 500;
 }
 
 .filesTreeWrapper {

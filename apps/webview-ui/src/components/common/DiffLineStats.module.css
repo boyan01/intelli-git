@@ -1,0 +1,16 @@
+.lineStats {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.additions {
+    color: var(--vscode-gitDecoration-addedResourceForeground);
+}
+
+.deletions {
+    color: var(--vscode-gitDecoration-deletedResourceForeground);
+}

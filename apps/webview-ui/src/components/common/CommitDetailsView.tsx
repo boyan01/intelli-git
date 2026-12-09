@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import type { CommitDetails, CommitFile, RefInfo, FileStatus } from '@shared/messages';
+import type { CommitDetails, CommitFile, DiffLineStats as DiffLineStatsData, RefInfo, FileStatus } from '@shared/messages';
 import { rpc } from '../../lib/rpc_client';
 import { SplitPane } from './SplitPane';
 import { ViewModeToggle } from './ViewModeToggle';
+import { DiffLineStats } from './DiffLineStats';
 import { BaseFileTree } from '../file-tree/BaseFileTree';
 import type { BaseFileTreeRef } from '../file-tree/BaseFileTree';
 import { RefLabels } from './RefLabels';
@@ -36,6 +37,7 @@ export const CommitDetailsView: React.FC<CommitDetailsViewProps> = ({
 }) => {
     const { t } = useTranslation();
     const [files, setFiles] = useState<CommitFile[]>([]);
+    const [multiCommitStats, setMultiCommitStats] = useState<DiffLineStatsData | null>(null);
     const [viewMode, setViewMode] = useState<'tree' | 'list'>('tree');
     const [showDetails, setShowDetails] = useState(true);
     const [localDetailsSplitRatio, setLocalDetailsSplitRatio] = useState(0.6);
@@ -44,21 +46,43 @@ export const CommitDetailsView: React.FC<CommitDetailsViewProps> = ({
     const handleDetailsSplitRatioChange = onDetailsSplitRatioChange ?? setLocalDetailsSplitRatio;
 
     useEffect(() => {
+        let cancelled = false;
         const fetchFiles = async () => {
             if (selectedHashes.length === 0) {
                 setFiles([]);
+                setMultiCommitStats(null);
                 return;
             }
             try {
-                const fetchedFiles = await rpc.getMultiCommitFiles(selectedHashes);
-                setFiles(fetchedFiles);
+                if (selectedHashes.length > 1) {
+                    const [fetchedFiles, fetchedStats] = await Promise.all([
+                        rpc.getMultiCommitFiles(selectedHashes),
+                        rpc.getMultiCommitStats(selectedHashes),
+                    ]);
+                    if (!cancelled) {
+                        setFiles(fetchedFiles);
+                        setMultiCommitStats(fetchedStats);
+                    }
+                } else {
+                    setMultiCommitStats(null);
+                    const fetchedFiles = await rpc.getMultiCommitFiles(selectedHashes);
+                    if (!cancelled) {
+                        setFiles(fetchedFiles);
+                    }
+                }
             } catch (error) {
                 console.error('Failed to fetch commit files:', error);
-                setFiles([]);
+                if (!cancelled) {
+                    setFiles([]);
+                    setMultiCommitStats(null);
+                }
             }
         };
 
         fetchFiles();
+        return () => {
+            cancelled = true;
+        };
     }, [selectedHashes]);
 
     const handleFileClick = (path: string) => {
@@ -114,6 +138,13 @@ export const CommitDetailsView: React.FC<CommitDetailsViewProps> = ({
         return new Date(commit.date).toLocaleString();
     }, [commit]);
 
+    const effectiveStats =
+        selectedHashes.length === 1
+            ? commit && commit.hash === selectedHashes[0]
+                ? commit.stats
+                : null
+            : multiCommitStats;
+
     if (selectedHashes.length === 0) {
         return <div className={styles.empty}>{t('Select a commit to view details')}</div>;
     }
@@ -126,6 +157,14 @@ export const CommitDetailsView: React.FC<CommitDetailsViewProps> = ({
                         <button className={`${styles.iconBtn} ${isPinned ? styles.active : ''}`} onClick={onPin}>
                             <i className={`codicon codicon-${isPinned ? 'pinned' : 'pin'}`} />
                         </button>
+                    )}
+                    <span className={styles.filesCount}>{t('{{count}} files', { count: files.length })}</span>
+                    {effectiveStats && (
+                        <DiffLineStats
+                            additions={effectiveStats.additions}
+                            deletions={effectiveStats.deletions}
+                            className={styles.filesLineStats}
+                        />
                     )}
                 </div>
                 <div className={styles.toolbarActions}>

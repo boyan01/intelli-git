@@ -83,6 +83,11 @@ export interface GitHunk {
     newLineCount: number;
 }
 
+export interface DiffLineStats {
+    additions: number;
+    deletions: number;
+}
+
 export interface FileStatus {
     path: string;
     displayPath?: string;
@@ -91,6 +96,8 @@ export interface FileStatus {
     /** Previous workspace-relative path of a staged rename. */
     originalPath?: string;
     hunks?: GitHunk[];
+    /** Per-entry line stats (index vs HEAD for staged entries; worktree vs index for unstaged tracked entries). */
+    lineStats?: DiffLineStats;
     resolvedCandidate?: boolean;
     error?: boolean;
     /** The user reviewed the current content of this file; cleared when the file changes again. */
@@ -311,7 +318,7 @@ export interface CommitDetails {
     date: string;
     body: string;
     files: CommitFile[];
-    stats: { additions: number; deletions: number };
+    stats: DiffLineStats;
     parentHashes: string[];
     containingBranches: string[];
     refs: RefInfo[];
@@ -385,6 +392,7 @@ export interface ExtensionMethods {
     }) => Promise<PushCommitsData>;
     getCommitFiles: (hash: string) => Promise<CommitFile[]>;
     getMultiCommitFiles: (hashes: string[]) => Promise<CommitFile[]>;
+    getMultiCommitStats: (hashes: string[]) => Promise<DiffLineStats>;
     push: (params: PushRequest) => Promise<PushResult>;
     publishReviewBranch: (params: PublishReviewBranchRequest) => Promise<PublishReviewBranchResult | null>;
     confirmForcePush: (params: { remote: string; branch: string }) => Promise<boolean>;
