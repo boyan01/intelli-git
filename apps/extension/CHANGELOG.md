@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.14
+
+- Added configurable inline Git blame for the current line and IntelliJ-style gutter blame annotations opened from the editor line-number context menu.
+- Added blame annotation actions to open commits in Git Log, view diffs, annotate specific or previous revisions at the matching line, copy commit hashes, and customize visible columns and age/author coloring.
+- Attributed unsaved edits as uncommitted changes in blame annotations, kept editing and scrolling responsive on large files, and automatically refreshed unavailable blame after external index changes.
+- Showed diff line stats (+additions / -deletions) on hover for Staged Changes, Changes, and changelist group headers in the Commit view, beside the file count in expanded Push commits, and in the Git Log detail panel toolbar for single and multi-commit selections.
+- Fixed opening a commit in a hidden Git Log panel so the target commit filter is preserved when the panel opens.
+
 ## 0.0.13
 
 - Show new untracked files next to modified files in the commit view: under Changes in staged mode, and in the active changelist in changes mode. The separate Untracked Changes group is removed.
